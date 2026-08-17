@@ -44,7 +44,7 @@ VAL_TYPE_MAP = {
   128: "percentile"
 }
 # Pre-compute all the possible percentiles
-for x in xrange(1, 100):
+for x in range(1, 100):
   VAL_TYPE_MAP[128 | x] = "P%02d" % x
 
 
@@ -55,7 +55,7 @@ def main():
 
   while True:
     # Read the prefix
-    prefix = sys.stdin.read(20)
+    prefix = sys.stdin.buffer.read(PREFIX_SIZE)
     if not prefix or len(prefix) != 20:
       return
 
@@ -68,23 +68,23 @@ def main():
     # non-printable character that messes with opentsdb input
     # sanitization. We strip that last character and use the remaining
     # as the metric name.
-    key = sys.stdin.read(key_len)[0:-1]
+    key = sys.stdin.buffer.read(key_len)[:-1]
     # Key names sometimes contain quotes, strip those away
-    key = string.strip(key, '"')
+    key = key.strip(b'"')
     # Key names sometimes contain hostnames as a part of the key. We
     # already tack on the hostname in tcollector, so this is redundant
     # and simply expands the keyspace with not much added
     # benefit. Strip that away as well.
-    key = string.replace(key, MY_NAME, "self")
+    key = key.replace(MY_NAME.encode('utf-8'), b'self')
 
     count = None
-    metric_string = metric_template.format(metric=key, ts=ts, value=val,
+    metric_string = metric_template.format(metric=key.decode('utf-8', 'replace'), ts=ts, value=val,
                                            type=type, value_type=val_type)
     if val_type.startswith("hist"):
-      count = COUNTER.unpack(sys.stdin.read(4))
+      count = COUNTER.unpack(sys.stdin.buffer.read(4))[0]
       metric_string += " count=%d" % count
 
-    sock.send(metric_string + "\n")
+    sock.send((metric_string + "\n").encode('utf-8'))
 
 
 if __name__ == "__main__":

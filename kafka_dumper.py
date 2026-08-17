@@ -56,7 +56,7 @@ def make_kafka_producer(kafka_znode):
     kafka_client = KafkaClient(kafka_brokers)
     return SimpleProducer(
         kafka_client,
-        async=False,
+        async_send=False,
         req_acks=1,
         random_start=True
     )
@@ -70,8 +70,7 @@ def send_metrics_to_kafka(msgs, kafka_znode):
     for line in msgs:
         metric_parts = line.split()
         kafka_msgs.append(" ".join(metric_parts[metric_index:]))
-    msgs_sent = False
-    while not msgs_sent:
+    for attempt in range(5):
         try:
             if kafka_producer is None:
                 kafka_producer = make_kafka_producer(kafka_znode)
@@ -79,14 +78,20 @@ def send_metrics_to_kafka(msgs, kafka_znode):
                 "metrics",
                 *kafka_msgs
             )
-            msgs_sent = True
-        except:
-            logger.exception("Exception while sending metrics to kafka, re-trying in 2s")
+            return
+        except Exception:
+            logger.exception(
+                "Exception while sending metrics to Kafka; retrying"
+            )
             if kafka_producer:
-                kafka_producer.stop()
+                try:
+                    kafka_producer.stop()
+                except Exception:
+                    logger.exception("Exception while stopping Kafka producer")
             kafka_producer = None
-            time.sleep(2)
-
+            if attempt == 4:
+                raise
+            time.sleep(2 ** attempt)
 
 def process_stdin(kafka_znode):
     batch_size = 64
